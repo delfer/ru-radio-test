@@ -13,6 +13,8 @@ type Question = {
   topic: string;
   theory: string;
   visual: VisualKind;
+  image: string | null;
+  imageAlt: string | null;
   source: string;
 };
 type QuestionStat = {
@@ -324,6 +326,16 @@ export default function Home() {
               <span className="question-number">№ {prepared.question.id} · пул {categoryPool.length}</span>
             </div>
             <h1>{prepared.question.question}</h1>
+            {prepared.question.image && (
+              <figure className="question-image">
+                <a href={prepared.question.image} target="_blank" rel="noreferrer" title="Открыть изображение отдельно">
+                  {/* The original exam diagrams are already optimized static assets. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={prepared.question.image} alt={prepared.question.imageAlt ?? ''} />
+                </a>
+                <figcaption>Иллюстрация из официального перечня · открыть крупнее ↗</figcaption>
+              </figure>
+            )}
             <div className="answers" role="group" aria-label="Варианты ответа">
               {prepared.order.map((optionIndex, displayIndex) => {
                 const isSelected = selected === optionIndex;
