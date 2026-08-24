@@ -167,7 +167,11 @@ export default function Home() {
     setPrepared(prepare(nextRandom(savedCategory, savedStats, 'all')));
     setOnline(navigator.onLine);
     setHydrated(true);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js')
+        .then((registration) => registration.update())
+        .catch(() => undefined);
+    }
 
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
