@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://radiozachet-ru.gpt26april.chatgpt.site'),
   title: 'Радиозачёт — подготовка к экзамену радиолюбителя',
   description: 'Тренажёр по 426 экзаменационным вопросам для радиолюбителей категорий 1–4.',
   applicationName: 'Радиозачёт',
