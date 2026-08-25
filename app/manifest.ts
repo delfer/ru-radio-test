@@ -5,7 +5,9 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Радиозачёт — экзамен радиолюбителя',
     short_name: 'Радиозачёт',
     description: '426 экзаменационных вопросов для радиолюбителей категорий 1–4.',
+    id: '/',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
     background_color: '#f4f0e7',
     theme_color: '#f4f0e7',
@@ -13,7 +15,8 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ['education', 'utilities'],
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   };
 }

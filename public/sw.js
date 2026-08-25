@@ -1,9 +1,10 @@
-const CACHE = 'radiozachet-v3';
+const CACHE = 'radiozachet-v4';
 const CORE = [
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-512.png',
   '/og.png',
   '/questions/cept-prefix-hint.png',
   '/questions/harec-belgium-license-hint.png',
