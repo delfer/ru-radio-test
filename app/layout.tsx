@@ -20,6 +20,11 @@ export const metadata: Metadata = {
     statusBarStyle: 'default',
     title: 'Радиозачёт',
   },
+  // Vinext currently emits only the generic mobile-web-app-capable tag.
+  // Safari on iOS still needs the Apple-specific tag to launch standalone.
+  other: {
+    'apple-mobile-web-app-capable': 'yes',
+  },
   openGraph: {
     type: 'website',
     locale: 'ru_RU',
