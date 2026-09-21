@@ -1,4 +1,4 @@
-const CACHE = 'radiozachet-v4';
+const CACHE = 'radiozachet-v5';
 const CORE = [
   '/manifest.webmanifest',
   '/favicon.svg',
@@ -40,7 +40,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('radiozachet-') && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
       .then(() => self.clients.matchAll({ type: 'window' }))
       .then((clients) => Promise.allSettled(clients.map((client) => client.navigate(client.url)))),
