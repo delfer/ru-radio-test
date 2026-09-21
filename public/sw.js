@@ -1,5 +1,22 @@
-const CACHE = 'radiozachet-v5';
+const CACHE = 'radiozachet-v6';
 const CORE = [
+  '/theory/connections.svg',
+  '/theory/dipole.svg',
+  '/theory/discharge.svg',
+  '/theory/filters.svg',
+  '/theory/fm-bandwidth.svg',
+  '/theory/image-channel.svg',
+  '/theory/pll.svg',
+  '/theory/propagation.svg',
+  '/theory/receiver.svg',
+  '/theory/resonance.svg',
+  '/theory/rms.svg',
+  '/theory/sampling.svg',
+  '/theory/sidebands.svg',
+  '/theory/swr.svg',
+  '/theory/transmitters.svg',
+  '/theory/two-tone.svg',
+  '/theory/waves.svg',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icon-192.png',

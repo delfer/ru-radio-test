@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import questionData from './data/questions.json';
+import { LessonArticle, TheoryLibrary } from './components/Theory';
+import { LESSON_BY_ID } from './lib/theory';
 import { parseProgress, todayKey, type Stats, type Daily } from './lib/progress';
 
-type VisualKind = 'spectrum' | 'antenna' | 'circuit' | 'propagation' | null;
 type Question = {
   id: number;
   question: string;
@@ -13,7 +14,7 @@ type Question = {
   categories: number[];
   topic: string;
   theory: string;
-  visual: VisualKind;
+  theoryTopicId: string;
   image: string | null;
   imageAlt: string | null;
   source: string;
@@ -25,7 +26,6 @@ const QUESTIONS = questionData as Question[];
 const QUESTION_IDS = new Set(QUESTIONS.map((question) => question.id));
 const STORAGE_KEY = 'radiozachet:v1';
 const QUESTION_SOURCE = 'https://r9c.srr.ru/wp-content/uploads/2026/02/exam-voprosy2023.pdf';
-const HANDBOOK_SOURCE = 'https://srr.ru/wp-content/uploads/2015/11/spravochnik.pdf';
 const EXAM_RULES: Record<number, { draw: number; pass: number; time: number; label: string }> = {
   1: { draw: 45, pass: 40, time: 90, label: 'высшая' },
   2: { draw: 30, pass: 25, time: 60, label: 'основная' },
@@ -64,25 +64,6 @@ function nextRandom(category: number, stats: Stats, mode: 'all' | 'weak', exclud
   return tickets[Math.floor(Math.random() * tickets.length)] ?? categoryPool[0];
 }
 
-function VisualExplanation({ kind }: { kind: VisualKind }) {
-  if (!kind) return null;
-  const captions: Record<Exclude<VisualKind, null>, string> = {
-    spectrum: 'Частота растёт → длина волны уменьшается',
-    antenna: 'Согласованная антенна отдаёт больше энергии в эфир',
-    circuit: 'Напряжение = ток × сопротивление',
-    propagation: 'КВ отражаются ионосферой, УКВ идут почти по прямой',
-  };
-  return (
-    <div className={`theory-visual ${kind}`} role="img" aria-label={captions[kind]}>
-      {kind === 'spectrum' && <><div className="wave wave-one" /><div className="wave wave-two" /><span className="axis-label left">λ длиннее</span><span className="axis-label right">f выше</span></>}
-      {kind === 'antenna' && <><div className="antenna-wire left" /><div className="antenna-wire right" /><div className="antenna-feed" /><div className="radio-wave r1" /><div className="radio-wave r2" /></>}
-      {kind === 'circuit' && <><div className="circuit-line top" /><div className="circuit-line bottom" /><div className="battery"><i /><i /></div><div className="resistor">R</div><span className="circuit-i">I →</span></>}
-      {kind === 'propagation' && <><div className="earth" /><div className="mast" /><div className="sky-path" /><span className="ionosphere">ионосфера</span></>}
-      <p>{captions[kind]}</p>
-    </div>
-  );
-}
-
 export default function Home() {
   const [category, setCategoryState] = useState(4);
   const [stats, setStats] = useState<Stats>({});
@@ -91,7 +72,8 @@ export default function Home() {
   const [selected, setSelected] = useState<number | null>(null);
   const [theoryOpen, setTheoryOpen] = useState(false);
   const [mode, setModeState] = useState<'all' | 'weak'>('all');
-  const [view, setView] = useState<'study' | 'stats'>('study');
+  const [view, setView] = useState<'study' | 'stats' | 'theory'>('study');
+  const [libraryLessonId, setLibraryLessonId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [online, setOnline] = useState(true);
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -270,12 +252,26 @@ export default function Home() {
     setTheoryOpen(false);
   }
 
-  function practice(question: Question) {
+  function practice(question: Question, fromLibrary = false) {
+    if (!question.categories.includes(category)) setCategoryState(Math.max(...question.categories));
     setPrepared(prepare(question));
-    setModeState('weak');
+    setModeState(fromLibrary ? 'all' : 'weak');
     setView('study');
     setSelected(null);
     setTheoryOpen(false);
+  }
+
+  function openTheory(id: string | null = null) {
+    setLibraryLessonId(id);
+    setView('theory');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function openTheoryQuestion(id: number) {
+    const question = QUESTIONS.find((item) => item.id === id);
+    if (!question) return;
+    practice(question, true);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   function resetProgress() {
@@ -304,6 +300,7 @@ export default function Home() {
         </button>
         <nav className="desktop-nav" aria-label="Разделы">
           <button className={view === 'study' ? 'active' : ''} onClick={() => setView('study')}>Тренировка</button>
+          <button className={view === 'theory' ? 'active' : ''} onClick={() => openTheory()}>Теория</button>
           <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>Статистика</button>
         </nav>
         <div className="header-actions">
@@ -314,7 +311,7 @@ export default function Home() {
 
       {!storageAvailable && <p className="storage-notice" role="status">Браузер не разрешил сохранить прогресс. Тренировка работает, но ответы сохранятся только до закрытия страницы.</p>}
 
-      <section className="control-row">
+      {view !== 'theory' && <section className="control-row">
         <div className="category-control">
           <span>Категория</span>
           <div>{[4, 3, 2, 1].map((item) => <button key={item} className={category === item ? 'active' : ''} onClick={() => changeCategory(item)}>{item}</button>)}</div>
@@ -323,7 +320,7 @@ export default function Home() {
           <strong>{EXAM_RULES[category].draw} вопросов</strong>
           <span>зачёт {EXAM_RULES[category].pass}/{EXAM_RULES[category].draw} · {EXAM_RULES[category].time} мин</span>
         </div>
-      </section>
+      </section>}
 
       {view === 'study' ? (
         <section className="study-layout">
@@ -343,7 +340,7 @@ export default function Home() {
 
           <article className="question-card">
             <div className="question-meta">
-              <span className="topic-pill">{prepared.question.topic}</span>
+              <span className="topic-pill">{LESSON_BY_ID[prepared.question.theoryTopicId].title}</span>
               <span className="question-number">№ {prepared.question.id} · пул {categoryPool.length}</span>
             </div>
             <h1>{prepared.question.question}</h1>
@@ -386,16 +383,12 @@ export default function Home() {
             )}
 
             <button className="theory-toggle" onClick={() => setTheoryOpen((value) => !value)} aria-expanded={theoryOpen}>
-              <span><b>Теория</b><small>объяснение и подсказка</small></span><i>{theoryOpen ? '−' : '+'}</i>
+              <span><b>Теория по теме</b><small>{LESSON_BY_ID[prepared.question.theoryTopicId].title}</small></span><i>{theoryOpen ? '−' : '+'}</i>
             </button>
             {theoryOpen && (
               <div className="theory-panel">
-                <VisualExplanation kind={prepared.question.visual} />
-                <p>{prepared.question.theory}</p>
-                <div className="theory-source">
-                  <span>Источник: {prepared.question.source}</span>
-                  <a href={HANDBOOK_SOURCE} target="_blank" rel="noreferrer">Открыть справочник ↗</a>
-                </div>
+                <div className="question-explanation"><h2>Разбор вопроса №{prepared.question.id}</h2><p>{prepared.question.theory}</p></div>
+                <LessonArticle lesson={LESSON_BY_ID[prepared.question.theoryTopicId]} questions={QUESTIONS} currentId={prepared.question.id} onQuestion={openTheoryQuestion} onCatalog={() => openTheory(prepared.question.theoryTopicId)} />
               </div>
             )}
           </article>
@@ -409,12 +402,9 @@ export default function Home() {
             {currentStat && <p className="ticket-history">Этот вопрос: {currentStat.correct}/{currentStat.seen} верно · серия {currentStat.streak}</p>}
           </aside>
 
-          <nav className="mobile-nav" aria-label="Разделы">
-            <button className={mode === 'all' ? 'active' : ''} onClick={() => changeMode('all')}><span>⌁</span>Учить</button>
-            <button className={mode === 'weak' ? 'active' : ''} onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
-            <button onClick={() => setView('stats')}><span>▥</span>Статистика</button>
-          </nav>
         </section>
+      ) : view === 'theory' ? (
+        <TheoryLibrary key={libraryLessonId ?? 'catalog'} questions={QUESTIONS} initialId={libraryLessonId} onQuestion={openTheoryQuestion} />
       ) : (
         <section className="stats-view">
           <div className="stats-heading">
@@ -452,13 +442,14 @@ export default function Home() {
             <p>База содержит официальный перечень из 426 вопросов и ответы. Нормативные формулировки могут обновляться — перед экзаменом сверяйтесь с СРР.</p>
             <a href={QUESTION_SOURCE} target="_blank" rel="noreferrer">Перечень вопросов ↗</a>
           </footer>
-          <nav className="mobile-nav" aria-label="Разделы">
-            <button onClick={() => changeMode('all')}><span>⌁</span>Учить</button>
-            <button onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
-            <button className="active"><span>▥</span>Статистика</button>
-          </nav>
         </section>
       )}
+      <nav className="mobile-nav" aria-label="Разделы">
+        <button className={view === 'study' && mode === 'all' ? 'active' : ''} onClick={() => changeMode('all')}><span>⌁</span>Учить</button>
+        <button className={view === 'theory' ? 'active' : ''} onClick={() => openTheory()}><span>▤</span>Теория</button>
+        <button className={view === 'study' && mode === 'weak' ? 'active' : ''} onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
+        <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}><span>▥</span>Статистика</button>
+      </nav>
     </main>
   );
 }

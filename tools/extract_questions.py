@@ -11,8 +11,10 @@ from pathlib import Path
 
 if __package__:
     from .theory_content import theory_for
+    from .build_theory import lesson_id_for
 else:
     from theory_content import theory_for
+    from build_theory import lesson_id_for
 
 
 TOPICS = [
@@ -86,19 +88,6 @@ def categories_for(number: int) -> list[int]:
     return categories
 
 
-def visual_for(question: str) -> str | None:
-    text = question.lower()
-    if any(word in text for word in ("длина волны", "частот", "гармоник", "полоса пропускания")):
-        return "spectrum"
-    if any(word in text for word in ("диполь", "антенн", "противовес", "фидер")):
-        return "antenna"
-    if any(word in text for word in ("резистор", "конденсатор", "катушка", "напряжен", "ток в цепи", "сопротивлен")):
-        return "circuit"
-    if any(word in text for word in ("ионосфер", "распростран", "радиоволн", "отраж")):
-        return "propagation"
-    return None
-
-
 def export_question_images(source: Path, output_dir: Path) -> None:
     import pdfplumber
     from PIL import Image
@@ -155,10 +144,10 @@ def extract(source: Path) -> list[dict[str, object]]:
             "categories": categories_for(number),
             "topic": topic,
             "theory": theory_for(number),
-            "visual": visual_for(question),
+            "theoryTopicId": lesson_id_for(number),
             "image": QUESTION_IMAGES.get(number, (None, None))[0],
             "imageAlt": QUESTION_IMAGES.get(number, (None, None))[1],
-            "source": "Экзаменационный справочник радиолюбителя, А. Н. Заморока, 2-е изд., 2020",
+            "source": "СРР · перечень экзаменационных вопросов, 2023",
         })
 
     if [item["id"] for item in result] != list(range(1, 427)):
