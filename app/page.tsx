@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import questionData from './data/questions.json';
+import { parseProgress, todayKey, type Stats, type Daily } from './lib/progress';
 
 type VisualKind = 'spectrum' | 'antenna' | 'circuit' | 'propagation' | null;
 type Question = {
@@ -17,20 +18,11 @@ type Question = {
   imageAlt: string | null;
   source: string;
 };
-type QuestionStat = {
-  seen: number;
-  correct: number;
-  incorrect: number;
-  streak: number;
-  bestStreak: number;
-  lastAnswered: string;
-};
-type Stats = Record<string, QuestionStat>;
-type Daily = Record<string, { answered: number; correct: number }>;
 type PreparedQuestion = { question: Question; order: number[] };
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 const QUESTIONS = questionData as Question[];
+const QUESTION_IDS = new Set(QUESTIONS.map((question) => question.id));
 const STORAGE_KEY = 'radiozachet:v1';
 const QUESTION_SOURCE = 'https://r9c.srr.ru/wp-content/uploads/2026/02/exam-voprosy2023.pdf';
 const HANDBOOK_SOURCE = 'https://srr.ru/wp-content/uploads/2015/11/spravochnik.pdf';
@@ -72,10 +64,6 @@ function nextRandom(category: number, stats: Stats, mode: 'all' | 'weak', exclud
   return tickets[Math.floor(Math.random() * tickets.length)] ?? categoryPool[0];
 }
 
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function VisualExplanation({ kind }: { kind: VisualKind }) {
   if (!kind) return null;
   const captions: Record<Exclude<VisualKind, null>, string> = {
@@ -106,6 +94,8 @@ export default function Home() {
   const [view, setView] = useState<'study' | 'stats'>('study');
   const [hydrated, setHydrated] = useState(false);
   const [online, setOnline] = useState(true);
+  const [storageAvailable, setStorageAvailable] = useState(true);
+  const [currentDay, setCurrentDay] = useState(todayKey);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
 
   const categoryPool = useMemo(() => poolFor(category), [category]);
@@ -147,7 +137,7 @@ export default function Home() {
     };
   }, [categoryPool, stats]);
 
-  const today = daily[todayKey()] ?? { answered: 0, correct: 0 };
+  const today = daily[currentDay] ?? { answered: 0, correct: 0 };
   const currentStat = stats[prepared.question.id];
   const answeredCorrectly = selected === prepared.question.correct;
 
@@ -155,14 +145,16 @@ export default function Home() {
     let savedCategory = 4;
     let savedStats: Stats = {};
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-      savedCategory = [1, 2, 3, 4].includes(saved.category) ? saved.category : 4;
-      savedStats = saved.stats ?? {};
+      const saved = parseProgress(localStorage.getItem(STORAGE_KEY), QUESTION_IDS);
+      savedCategory = saved.category;
+      savedStats = saved.stats;
+      // Browser storage is unavailable during SSR; hydrate after the matching first render.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCategoryState(savedCategory);
       setStats(savedStats);
-      setDaily(saved.daily ?? {});
+      setDaily(saved.daily);
     } catch {
-      // A damaged local record should never block study mode.
+      setStorageAvailable(false);
     }
     setPrepared(prepare(nextRandom(savedCategory, savedStats, 'all')));
     setOnline(navigator.onLine);
@@ -175,6 +167,9 @@ export default function Home() {
 
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
+    const updateDay = () => setCurrentDay(todayKey());
+    updateDay();
+    const dayTimer = window.setInterval(updateDay, 30_000);
     const onInstall = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as InstallPrompt);
@@ -182,15 +177,26 @@ export default function Home() {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     window.addEventListener('beforeinstallprompt', onInstall);
+    document.addEventListener('visibilitychange', updateDay);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('beforeinstallprompt', onInstall);
+      document.removeEventListener('visibilitychange', updateDay);
+      window.clearInterval(dayTimer);
     };
   }, []);
 
   useEffect(() => {
-    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify({ category, stats, daily }));
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ category, stats, daily }));
+      // Reflect whether synchronizing with the browser's external storage succeeded.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStorageAvailable(true);
+    } catch {
+      setStorageAvailable(false);
+    }
   }, [category, stats, daily, hydrated]);
 
   const showNext = useCallback((nextMode = mode, nextCategory = category) => {
@@ -200,7 +206,7 @@ export default function Home() {
   }, [category, mode, stats]);
 
   const answer = useCallback((optionIndex: number) => {
-    if (selected !== null) return;
+    if (!hydrated || selected !== null) return;
     const correct = optionIndex === prepared.question.correct;
     const id = String(prepared.question.id);
     const now = new Date().toISOString();
@@ -221,6 +227,7 @@ export default function Home() {
       };
     });
     const day = todayKey();
+    setCurrentDay(day);
     setDaily((previous) => ({
       ...previous,
       [day]: {
@@ -228,19 +235,25 @@ export default function Home() {
         correct: (previous[day]?.correct ?? 0) + (correct ? 1 : 0),
       },
     }));
-  }, [prepared.question, selected]);
+  }, [hydrated, prepared.question, selected]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (view !== 'study') return;
+      if (view !== 'study' || !hydrated || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || target.closest('input, textarea, select')) return;
+        // Enter must activate the focused control, rather than also skipping a question.
+        if (event.key === 'Enter' && target.closest('a, button')) return;
+      }
       const number = Number(event.key);
-      if (selected === null && number >= 1 && number <= 4) answer(prepared.order[number - 1]);
+      if (selected === null && /^[1-4]$/.test(event.key)) answer(prepared.order[number - 1]);
       if ((event.key === 'n' || event.key === 'т' || event.key === 'Enter') && selected !== null) showNext();
       if (event.key === 't' || event.key === 'е') setTheoryOpen((value) => !value);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [answer, prepared.order, selected, showNext, view]);
+  }, [answer, hydrated, prepared.order, selected, showNext, view]);
 
   function changeCategory(nextCategory: number) {
     setCategoryState(nextCategory);
@@ -271,6 +284,8 @@ export default function Home() {
     setDaily({});
     setModeState('all');
     setPrepared(prepare(nextRandom(category, {}, 'all')));
+    setSelected(null);
+    setTheoryOpen(false);
   }
 
   async function install() {
@@ -292,10 +307,12 @@ export default function Home() {
           <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}>Статистика</button>
         </nav>
         <div className="header-actions">
-          <span className={`network ${online ? '' : 'offline'}`}><i />{online ? 'офлайн готово' : 'без сети'}</span>
+          <span className={`network ${online ? '' : 'offline'}`}><i />{online ? 'в сети' : 'без сети'}</span>
           {installPrompt && <button className="install-button" onClick={install}>Установить</button>}
         </div>
       </header>
+
+      {!storageAvailable && <p className="storage-notice" role="status">Браузер не разрешил сохранить прогресс. Тренировка работает, но ответы сохранятся только до закрытия страницы.</p>}
 
       <section className="control-row">
         <div className="category-control">
@@ -350,7 +367,7 @@ export default function Home() {
                     key={optionIndex}
                     className={`${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`}
                     onClick={() => answer(optionIndex)}
-                    disabled={selected !== null}
+                    disabled={!hydrated || selected !== null}
                     aria-pressed={isSelected}
                   >
                     <span>{displayIndex + 1}</span>{prepared.question.options[optionIndex]}
@@ -393,8 +410,8 @@ export default function Home() {
           </aside>
 
           <nav className="mobile-nav" aria-label="Разделы">
-            <button className={view === 'study' ? 'active' : ''} onClick={() => setView('study')}><span>⌁</span>Учить</button>
-            <button onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
+            <button className={mode === 'all' ? 'active' : ''} onClick={() => changeMode('all')}><span>⌁</span>Учить</button>
+            <button className={mode === 'weak' ? 'active' : ''} onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
             <button onClick={() => setView('stats')}><span>▥</span>Статистика</button>
           </nav>
         </section>
@@ -436,7 +453,7 @@ export default function Home() {
             <a href={QUESTION_SOURCE} target="_blank" rel="noreferrer">Перечень вопросов ↗</a>
           </footer>
           <nav className="mobile-nav" aria-label="Разделы">
-            <button onClick={() => setView('study')}><span>⌁</span>Учить</button>
+            <button onClick={() => changeMode('all')}><span>⌁</span>Учить</button>
             <button onClick={() => changeMode('weak')} disabled={!weakQuestions.length}><span>↺</span>Ошибки</button>
             <button className="active"><span>▥</span>Статистика</button>
           </nav>

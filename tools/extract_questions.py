@@ -9,9 +9,6 @@ import re
 import sys
 from pathlib import Path
 
-import pdfplumber
-from PIL import Image
-
 if __package__:
     from .theory_content import theory_for
 else:
@@ -19,14 +16,14 @@ else:
 
 
 TOPICS = [
-    (1, 43, "Международные правила и терминология"),
-    (44, 97, "Нормативные акты РФ"),
-    (98, 128, "Работа в эфире"),
-    (129, 147, "Виды радиосвязи"),
-    (148, 385, "Теория радиосистем"),
-    (386, 407, "Измерения и параметры"),
-    (408, 414, "Безопасность"),
-    (415, 426, "Электромагнитная совместимость"),
+    (1, 46, "Международные правила и терминология"),
+    (47, 99, "Нормативные акты РФ"),
+    (100, 129, "Работа в эфире"),
+    (130, 149, "Виды радиосвязи"),
+    (150, 386, "Теория радиосистем"),
+    (387, 408, "Измерения и параметры"),
+    (409, 419, "Безопасность"),
+    (420, 426, "Электромагнитная совместимость"),
 ]
 
 HEADINGS = [
@@ -103,6 +100,9 @@ def visual_for(question: str) -> str | None:
 
 
 def export_question_images(source: Path, output_dir: Path) -> None:
+    import pdfplumber
+    from PIL import Image
+
     output_dir.mkdir(parents=True, exist_ok=True)
     with pdfplumber.open(source) as pdf:
         for filename, page_number, image_index, _question_numbers, _alt in IMAGE_GROUPS:
@@ -119,6 +119,8 @@ def export_question_images(source: Path, output_dir: Path) -> None:
 
 
 def extract(source: Path) -> list[dict[str, object]]:
+    import pdfplumber
+
     with pdfplumber.open(source) as pdf:
         question_text = "\n".join((page.extract_text() or "") for page in pdf.pages[1:104])
         answer_text = "\n".join((page.extract_text() or "") for page in pdf.pages[104:])
