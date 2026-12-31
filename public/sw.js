@@ -1,4 +1,6 @@
-const CACHE = 'radiozachet-v7-dev';
+const base = new URL(self.registration.scope).pathname;
+const prefix = base === '/' ? 'radiozachet-v' : 'radiozachet:' + base + ':v';
+const CACHE = prefix + 'v7-dev';
 const CORE = [
   /* build assets */
   '/theory/connections.svg',
@@ -43,12 +45,12 @@ const CORE = [
   '/questions/fm-pll-transmitters.png',
   '/questions/two-tone-test-setup.png',
   '/questions/two-tone-oscillograms.png',
-];
+].map(path => base + path.slice(1));
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll([...CORE, '/'].map(url => new Request(url, { cache: 'reload' })));
+    await cache.addAll([...CORE, base].map(url => new Request(url, { cache: 'reload' })));
     // Wait until the last old window closes before retiring its assets.
   })());
 });
@@ -56,7 +58,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => /^radiozachet-v/.test(key) && key !== CACHE)
+    await Promise.all(keys.filter(key => key.startsWith(prefix) && key !== CACHE)
       .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -66,10 +68,10 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const home = request.mode === 'navigate' && url.pathname === '/';
+  const home = request.mode === 'navigate' && url.pathname === base;
   if (!home && !CORE.includes(url.pathname)) return;
   event.respondWith((async () => {
-    const cached = await caches.open(CACHE).then(cache => cache.match(home ? '/' : url.pathname))
+    const cached = await caches.open(CACHE).then(cache => cache.match(home ? base : url.pathname))
       .catch(() => undefined);
     if (!home) return cached || fetch(request);
     try {

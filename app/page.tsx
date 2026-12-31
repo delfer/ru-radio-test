@@ -144,7 +144,7 @@ export default function Home() {
     setOnline(navigator.onLine);
     setHydrated(true);
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js')
+      navigator.serviceWorker.register('./sw.js')
         .then((registration) => registration.update())
         .catch(() => undefined);
     }

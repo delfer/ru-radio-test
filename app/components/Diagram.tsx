@@ -9,7 +9,7 @@ export function Diagram({ src, alt }: { src: string; alt: string }) {
     <button type="button" className="diagram" aria-label={`Увеличить. ${alt}`}
       onClick={() => dialog.current?.showModal()}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} />
+      <img src={src.replace(/^\//, './')} alt={alt} />
     </button>
     <dialog ref={dialog} className="viewer" aria-label={alt}
       onClose={() => setZoom(false)} onClick={event => {
@@ -21,7 +21,7 @@ export function Diagram({ src, alt }: { src: string; alt: string }) {
       </div>
       <section key={String(zoom)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={zoom ? 'zoom' : ''} src={src} alt={alt} />
+        <img className={zoom ? 'zoom' : ''} src={src.replace(/^\//, './')} alt={alt} />
       </section>
     </dialog>
   </>;

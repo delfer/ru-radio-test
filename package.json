@@ -11,7 +11,8 @@
     "start": "vinext start",
     "test": "node --experimental-strip-types --test tests/*.test.mjs && python3 -m unittest discover -s tests -p 'test_*.py'",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "postbuild": "node tools/cache-build.mjs"
+    "postbuild": "node tools/cache-build.mjs",
+    "build:pages": "node --experimental-strip-types tools/pages.mjs && node tools/cache-build.mjs --pages"
   },
   "dependencies": {
     "next": "16.2.6",
