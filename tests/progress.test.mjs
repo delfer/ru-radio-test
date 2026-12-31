@@ -47,3 +47,13 @@ test('today follows local midnight, including both sides of UTC', () => {
     else process.env.TZ = original;
   }
 });
+
+test('restore preserves progress and rejects damaged or unrelated backups', async () => {
+  const { readBackup } = await import('../app/lib/progress.ts');
+  const saved = { category: 2, stats: {61: stat}, daily: {'2026-09-21': {answered: 3, correct: 2}} };
+  const backup = {format: 'radiozachet:v1', ...saved};
+  assert.deepEqual(readBackup(JSON.stringify(backup), ids), saved);
+  for (const bad of [saved, {...backup, stats: {61: {}}}, {...backup, daily: null}]) {
+    assert.throws(() => readBackup(JSON.stringify(bad), ids));
+  }
+});

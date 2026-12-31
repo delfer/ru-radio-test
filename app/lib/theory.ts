@@ -13,6 +13,7 @@ export type Lesson = {
   questionIds: number[];
   sourceIds: string[];
   summary: string;
+  selfCheck: string;
   minutes: number;
   blocks: TheoryBlock[];
 };

@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Diagram } from './components/Diagram';
 import questionData from './data/questions.json';
 import { LessonArticle, TheoryLibrary } from './components/Theory';
 import { LESSON_BY_ID } from './lib/theory';
-import { parseProgress, todayKey, type Stats, type Daily } from './lib/progress';
+import { readBackup, parseProgress, todayKey, type Stats, type Daily } from './lib/progress';
 
 type Question = {
   id: number;
@@ -120,6 +121,7 @@ export default function Home() {
   }, [categoryPool, stats]);
 
   const today = daily[currentDay] ?? { answered: 0, correct: 0 };
+  const lesson = LESSON_BY_ID[prepared.question.theoryTopicId];
   const currentStat = stats[prepared.question.id];
   const answeredCorrectly = selected === prepared.question.correct;
 
@@ -141,7 +143,7 @@ export default function Home() {
     setPrepared(prepare(nextRandom(savedCategory, savedStats, 'all')));
     setOnline(navigator.onLine);
     setHydrated(true);
-    if ('serviceWorker' in navigator) {
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js')
         .then((registration) => registration.update())
         .catch(() => undefined);
@@ -221,6 +223,7 @@ export default function Home() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       if (view !== 'study' || !hydrated || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
@@ -272,6 +275,33 @@ export default function Home() {
     if (!question) return;
     practice(question, true);
     window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function exportProgress() {
+    const raw = JSON.stringify({ format: STORAGE_KEY, category, stats, daily });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+    link.download = `radiozachet-${todayKey()}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    navigator.storage?.persist?.().catch(() => undefined);
+  }
+
+  async function restoreProgress(file: File) {
+    try {
+      if (file.size > 2000000) throw Error();
+      const saved = readBackup(await file.text(), QUESTION_IDS);
+      if (!window.confirm(`Заменить статистику копией? Вопросов в копии — ${Object.keys(saved.stats).length}.`)) return;
+      setStats(saved.stats);
+      setDaily(saved.daily);
+      setCategoryState(saved.category);
+      setModeState('all');
+      setPrepared(prepare(nextRandom(saved.category, saved.stats, 'all')));
+      setSelected(null);
+      setTheoryOpen(false);
+    } catch {
+      window.alert('Не удалось прочитать копию Радиозачёта. Проверьте файл JSON.');
+    }
   }
 
   function resetProgress() {
@@ -346,12 +376,8 @@ export default function Home() {
             <h1>{prepared.question.question}</h1>
             {prepared.question.image && (
               <figure className="question-image">
-                <a href={prepared.question.image} target="_blank" rel="noreferrer" title="Открыть изображение отдельно">
-                  {/* The original exam diagrams are already optimized static assets. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={prepared.question.image} alt={prepared.question.imageAlt ?? ''} />
-                </a>
-                <figcaption>Иллюстрация из официального перечня · открыть крупнее ↗</figcaption>
+                <Diagram src={prepared.question.image} alt={prepared.question.imageAlt ?? 'Схема вопроса'} />
+                <figcaption>Иллюстрация из официального перечня · открыть крупнее</figcaption>
               </figure>
             )}
             <div className="answers" role="group" aria-label="Варианты ответа">
@@ -387,8 +413,16 @@ export default function Home() {
             </button>
             {theoryOpen && (
               <div className="theory-panel">
-                <div className="question-explanation"><h2>Разбор вопроса №{prepared.question.id}</h2><p>{prepared.question.theory}</p></div>
-                <LessonArticle lesson={LESSON_BY_ID[prepared.question.theoryTopicId]} questions={QUESTIONS} currentId={prepared.question.id} onQuestion={openTheoryQuestion} onCatalog={() => openTheory(prepared.question.theoryTopicId)} />
+                <div className="question-explanation">
+                  <h2>{lesson.title}</h2>
+                  <p>{lesson.summary}</p>
+                  <p className="self-check"><b>Проверьте себя. </b>{lesson.selfCheck}</p>
+                  {selected !== null && <><h2>Как рассуждать в вопросе №{prepared.question.id}</h2><p>{prepared.question.theory}</p></>}
+                </div>
+                <details key={lesson.id}>
+                  <summary>Разобрать тему подробнее · {lesson.minutes} мин</summary>
+                  <LessonArticle lesson={lesson} questions={QUESTIONS} currentId={prepared.question.id} onQuestion={openTheoryQuestion} onCatalog={() => openTheory(lesson.id)} />
+                </details>
               </div>
             )}
           </article>
@@ -411,6 +445,16 @@ export default function Home() {
             <div><p className="eyebrow">Категория {category} · {EXAM_RULES[category].label}</p><h1>Картина подготовки</h1><p>Статистика хранится только на этом устройстве и работает без регистрации.</p></div>
             <button className="reset-button" onClick={resetProgress}>Сбросить прогресс</button>
           </div>
+          <details className="backup">
+            <summary>Обновление и резервная копия</summary>
+            <p>Для обновления закройте приложение полностью и снова откройте его с того же значка при наличии сети. Удалять значок не нужно. Перед переустановкой сохраните копию в «Файлы» и восстановите её в установленном приложении.</p>
+            <button onClick={exportProgress}>Сохранить копию</button>
+            <label>Восстановить из файла<input type="file" accept=".json,application/json" onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void restoreProgress(file);
+            }} /></label>
+          </details>
           <div className="stats-grid">
             <article><span>Точность</span><strong>{summary.accuracy}%</strong><small>{summary.correct} верных из {summary.seen}</small></article>
             <article><span>Покрытие</span><strong>{summary.covered}</strong><small>из {categoryPool.length} встречались</small></article>

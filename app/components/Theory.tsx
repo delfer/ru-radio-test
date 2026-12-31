@@ -1,5 +1,6 @@
 'use client';
 
+import { Diagram } from './Diagram';
 import { useMemo, useRef, useState } from 'react';
 import { COURSE, filterLessons, LESSONS, LESSON_BY_ID, type Lesson, type TheoryBlock, type TheoryQuestion } from '../lib/theory';
 
@@ -11,11 +12,7 @@ function Block({ block }: { block: TheoryBlock }) {
     case 'formula': return <div className="lesson-formula"><span>Формула</span><p>{block.text}</p></div>;
     case 'list': return <ul>{block.items.map((item) => <li key={item}>{item}</li>)}</ul>;
     case 'table': return <div className="lesson-table-scroll" role="region" aria-label={block.headers.join(', ')} tabIndex={0}><table><thead><tr>{block.headers.map((cell) => <th scope="col" key={cell}>{cell}</th>)}</tr></thead><tbody>{block.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>;
-    case 'figure': return <figure className="lesson-figure"><a href={block.src} target="_blank" rel="noreferrer" aria-label={`${block.alt}. Открыть крупнее в новой вкладке`}>
-      {/* Locally generated vector diagrams stay sharp at any zoom level. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={block.src} alt={block.alt} width={800} height={400} loading="lazy" />
-    </a><figcaption>{block.alt}<span>{block.credit} · открыть крупнее ↗</span></figcaption></figure>;
+    case 'figure': return <figure className="lesson-figure"><Diagram src={block.src} alt={block.alt} /><figcaption>{block.alt}<span>{block.credit} · открыть крупнее</span></figcaption></figure>;
   }
 }
 
@@ -32,6 +29,7 @@ export function LessonArticle({ lesson, questions, onQuestion, currentId, onCata
     </header>
     <div className="lesson-body">{lesson.blocks.map((block, index) => <Block key={index} block={block} />)}</div>
     <section className="lesson-practice" aria-label="Вопросы по теме">
+      {!currentId && <p className="self-check"><b>Проверьте себя. </b>{lesson.selfCheck}</p>}
       <h3>Закрепить на вопросах</h3>
       <p>Выберите вопрос, чтобы перейти к тренировке.</p>
       <div className="lesson-question-links">{related.map((question) => <button key={question.id} onClick={() => onQuestion(question.id)} aria-current={question.id === currentId ? 'true' : undefined} title={question.question}>№{question.id}</button>)}</div>

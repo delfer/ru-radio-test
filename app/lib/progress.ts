@@ -55,3 +55,15 @@ export function parseProgress(raw: string | null, questionIds: ReadonlySet<numbe
 export function todayKey(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
+
+export function readBackup(raw: string, ids: ReadonlySet<number>) {
+  const data = JSON.parse(raw);
+  const saved = parseProgress(raw, ids);
+  if (data?.format !== 'radiozachet:v1' || saved.category !== data.category
+    || !isRecord(data.stats) || !isRecord(data.daily)
+    || Object.keys(saved.stats).length !== Object.keys(data.stats).length
+    || Object.keys(saved.daily).length !== Object.keys(data.daily).length) {
+    throw new Error('Invalid progress backup');
+  }
+  return saved;
+}

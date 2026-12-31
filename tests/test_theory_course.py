@@ -31,6 +31,8 @@ class TheoryCourseTests(unittest.TestCase):
                     self.assertIn(source, COURSE['sources'])
                     self.assertTrue(COURSE['sources'][source]['url'].startswith('https://'))
                 for block in lesson['blocks']:
+                    if block['kind'] == 'heading':
+                        self.assertNotIn('\n', block['text'])
                     if block['kind'] == 'figure':
                         asset = ROOT / 'public' / block['src'].lstrip('/')
                         self.assertTrue(asset.is_file())

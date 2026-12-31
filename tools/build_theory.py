@@ -7,10 +7,10 @@ import re
 from pathlib import Path
 
 if __package__:
-    from .lesson_content import CHAPTERS, LESSONS, SOURCES
+    from .lesson_content import CHAPTERS, LESSONS, SOURCES, CHECKS
     from .theory_content import _expand, theory_for
 else:
-    from lesson_content import CHAPTERS, LESSONS, SOURCES
+    from lesson_content import CHAPTERS, LESSONS, SOURCES, CHECKS
     from theory_content import _expand, theory_for
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def blocks_for(body: str) -> list[dict]:
     blocks = []
+    body = re.sub(r'(?m)^(## [^\n]+)\n(?!\n)', r'\1\n\n', body)
     for part in body.split('\n\n'):
         part = part.strip()
         if not part:
@@ -66,7 +67,7 @@ def course_data() -> dict:
             raise ValueError(f'Underdeveloped lesson: {item["id"]}')
         lessons.append(dict(id=item['id'], title=item['title'], chapter=item['chapter'],
                             questionIds=question_ids, sourceIds=item['sourceIds'],
-                            summary=blocks[0]['text'], minutes=max(2, round(words / 140)), blocks=blocks))
+                            selfCheck=CHECKS[item['id']], summary=blocks[0]['text'], minutes=max(2, round(words / 140)), blocks=blocks))
     if set(mapped) != set(range(1, 427)):
         raise ValueError('Every one of the 426 questions must have exactly one lesson')
     lessons.sort(key=lambda lesson: CHAPTERS.index(lesson['chapter']))

@@ -1,5 +1,6 @@
-const CACHE = 'radiozachet-v6';
+const CACHE = 'radiozachet-v7-dev';
 const CORE = [
+  /* build assets */
   '/theory/connections.svg',
   '/theory/dipole.svg',
   '/theory/discharge.svg',
@@ -47,47 +48,36 @@ const CORE = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(CORE);
-    const appShell = await fetch('/', { cache: 'no-store' });
-    if (appShell.ok) await cache.put('/', appShell);
-    await self.skipWaiting();
+    await cache.addAll([...CORE, '/'].map(url => new Request(url, { cache: 'reload' })));
+    // Wait until the last old window closes before retiring its assets.
   })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('radiozachet-') && key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim())
-      .then(() => self.clients.matchAll({ type: 'window' }))
-      .then((clients) => Promise.allSettled(clients.map((client) => client.navigate(client.url)))),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => /^radiozachet-v/.test(key) && key !== CACHE)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request, { cache: 'no-store' });
-        if (response.ok) {
-          const cache = await caches.open(CACHE);
-          await cache.put('/', response.clone());
-        }
-        return response;
-      } catch {
-        return (await caches.match('/')) || Response.error();
-      }
-    })());
-    return;
-  }
-
-  event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok) caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
-      return response;
-    })),
-  );
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  const home = request.mode === 'navigate' && url.pathname === '/';
+  if (!home && !CORE.includes(url.pathname)) return;
+  event.respondWith((async () => {
+    const cached = await caches.open(CACHE).then(cache => cache.match(home ? '/' : url.pathname))
+      .catch(() => undefined);
+    if (!home) return cached || fetch(request);
+    try {
+      const response = await fetch(request, { cache: 'no-store' });
+      return response.ok || !cached ? response : cached;
+    } catch (error) {
+      if (cached) return cached;
+      throw error;
+    }
+  })());
 });
